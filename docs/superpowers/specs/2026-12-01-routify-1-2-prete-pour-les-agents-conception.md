@@ -1,4 +1,4 @@
-# Routify 1.2.0 — « Agent-ready » : spécification de conception
+# Routify 1.2.0 — Prête pour les agents IA : spécification de conception
 
 **Date** : 2026-12-01
 **Branche** : `feature/1.2-agent-ready`
