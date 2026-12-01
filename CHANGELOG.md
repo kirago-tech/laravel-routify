@@ -15,15 +15,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   route files and what never to repeat. The skill reads the live
   configuration through `routify:list --json` instead of embedding it.
   See `docs/adr/0017-surface-pour-agents-ia.md`.
+  - It teaches the agent to choose a placement (existing stack, in-file
+    middleware, `withoutMiddleware()` or a new stack), to probe the target
+    URL before writing, and to order stacks so none shadows another.
+  - It makes the agent ask the developer before critical decisions: stack
+    changes, new hosts or guards, catch-alls, moved URLs.
+  - References: `stack-design.md` (designing a stack), `recipes.md`
+    (webhooks, catch-all slugs, API versions, localized URLs, sub-domain
+    portals, feature-gated routes, conditional loading, package routes,
+    tests) and `routify-guide.md` (discovery, cache, every doctor code).
+  - The guideline asks the agent to propose stack changes instead of making
+    them.
 - **`routify:list --json`** — machine-readable state under a versioned
   schema (`"schema": 1`): paths, every stack with its middleware, prefixes,
   domain and context, and each file with `matched_by`
   (`pattern` | `folder` | `both`).
 - **`routify:doctor`** (`--json`, `--strict`) — diagnoses missing paths,
   invalid or empty stacks, route files that register no route or fail to
-  load, duplicate route names, and a stale, cold or production-disabled
-  cache. Exits `1` on errors (and on warnings with `--strict`). Files are
-  loaded into an isolated router.
+  load, route files that re-apply their stack's middleware, URL prefix or
+  name prefix (`stack_attribute_repeated`), duplicate route names, shadowed
+  routes, and a stale, cold or production-disabled cache. Exits `1` on errors
+  (and on warnings with `--strict`). Files are loaded into an isolated router.
+  - `route_shadowed`: a route can never be reached because an earlier one
+    answers the same method and URI first. That earlier route is domain-less,
+    on the same domain, on a wildcard domain (`{tenant}.example.com`)
+    registered before a fixed one (`admin.example.com`), or a parameterised
+    URI (`/{slug}`, `orders/{order}`) registered before a fixed one (`/plans`,
+    `orders/create`), constraints included. Fallback routes are ignored.
 - **`routify.cache.validate`** (`auto` | `signature` | `none`, default
   `auto`, env `ROUTIFY_CACHE_VALIDATE`) — the cache now notices **added**
   and renamed files by comparing a fingerprint of the scanned tree. `auto`
