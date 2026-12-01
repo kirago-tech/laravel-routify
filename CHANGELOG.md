@@ -6,6 +6,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`routify:doctor` — `stack_attribute_repeated`** (warning): a route file
+  re-applies its stack's middleware, URL prefix (`api/api/...`) or route-name
+  prefix (`api.api....`). One finding per file, grouped by kind.
+- **`routify:doctor` — `route_shadowed`** (warning): a route can never be
+  reached because an earlier one answers the same method and URI first — a
+  domain-less route, a route on the same domain, a wildcard domain
+  (`{tenant}.example.com`) registered before a fixed one (`admin.example.com`),
+  or a parameterised URI (`/{slug}`, `orders/{order}`) registered before a
+  fixed one (`/plans`, `orders/create`), constraints included. Fallback routes
+  are ignored.
+
+### Changed
+
+- **`routify-development` skill rewritten.** It now teaches the agent to
+  choose a placement (existing stack, in-file middleware, `withoutMiddleware()`
+  or a new stack), to order stacks so none shadows another, and to ask the
+  developer before critical decisions (stack changes, new hosts or guards,
+  catch-alls, moved URLs). New references: `stack-design.md` (designing a
+  stack) and `recipes.md` (webhooks, catch-all slugs, API versions, localized
+  URLs, sub-domain portals, feature-gated routes, conditional loading, package
+  routes, tests). The guide lists every `routify:doctor` code.
+- The Boost guideline asks the agent to propose stack changes to the
+  developer instead of making them.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

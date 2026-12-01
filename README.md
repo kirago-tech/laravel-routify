@@ -342,8 +342,15 @@ production). The cache is on the filesystem scan — Laravel's own
 `routify:doctor` reports, with stable codes (`--json`): missing paths
 (`path_missing`), invalid stacks (`stack_invalid`), files that throw while
 loading (`file_load_failed`), enabled stacks with no file (`stack_empty`),
-stack files that register no route (`file_without_routes`), duplicate route
-names (`duplicate_route_name`), a stale or cold cache (`cache_stale`,
+stack files that register no route (`file_without_routes`), route files that
+re-apply their stack's middleware, URL prefix or name prefix
+(`stack_attribute_repeated`), duplicate route names (`duplicate_route_name`),
+routes made unreachable by an earlier route answering the same method and URI
+(`route_shadowed`: a domain-less route, the same domain, a wildcard domain
+such as `{tenant}.example.com` registered before `admin.example.com`, or a
+parameterised URI such as `/{slug}` or `orders/{order}` registered before
+`/plans` or `orders/create`; `Route::fallback` is ignored), a stale
+or cold cache (`cache_stale`,
 `cache_cold`) and a cache disabled in production
 (`cache_disabled_in_production`). It exits with `1` on errors — and on
 warnings with `--strict`. Route files are loaded into an isolated router; your
@@ -428,6 +435,15 @@ The skill contains no project-specific values: it tells the agent to read the
 live configuration with `php artisan routify:list --json` and to check its work
 with `php artisan routify:doctor`, so it can never drift from your
 `config/routify.php`.
+
+Beyond placing files, the skill teaches the agent to decide **where** routes
+belong: reuse a stack, add a middleware in the file, exempt a few routes with
+`withoutMiddleware()`, or propose a new stack when the routes form a new
+perimeter (another guard, host, session policy or API version). It covers stack
+ordering and route shadowing, webhooks, catch-all slugs, API versions,
+localized URLs and sub-domain portals, and it makes the agent **ask the
+developer** before critical changes: editing `config/routify.php`, adding a
+host or guard, creating a catch-all or moving existing URLs.
 
 ---
 
