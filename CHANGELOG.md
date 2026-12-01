@@ -6,6 +6,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-01
+
+### Added
+
+- **`routify:doctor` — `stack_attribute_repeated`** (warning): a route file
+  re-applies its stack's middleware, URL prefix (`api/api/...`) or route-name
+  prefix (`api.api....`). One finding per file, grouped by kind.
+- **`routify:doctor` — `route_shadowed`** (warning): a route can never be
+  reached because an earlier one answers the same method and URI first — a
+  domain-less route, a route on the same domain, a wildcard domain
+  (`{tenant}.example.com`) registered before a fixed one (`admin.example.com`),
+  or a parameterised URI (`/{slug}`, `orders/{order}`) registered before a
+  fixed one (`/plans`, `orders/create`), constraints included. Fallback routes
+  are ignored.
+
+### Changed
+
+- **`routify-development` skill rewritten.** It now teaches the agent to
+  choose a placement (existing stack, in-file middleware, `withoutMiddleware()`
+  or a new stack), to probe the target URL before writing, to order stacks
+  so none shadows another, and to ask the
+  developer before critical decisions (stack changes, new hosts or guards,
+  catch-alls, moved URLs). New references: `stack-design.md` (designing a
+  stack) and `recipes.md` (webhooks, catch-all slugs, API versions, localized
+  URLs, sub-domain portals, feature-gated routes, conditional loading, package
+  routes, tests). The guide lists every `routify:doctor` code.
+- The Boost guideline asks the agent to propose stack changes to the
+  developer instead of making them.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added
@@ -15,33 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   route files and what never to repeat. The skill reads the live
   configuration through `routify:list --json` instead of embedding it.
   See `docs/adr/0017-surface-pour-agents-ia.md`.
-  - It teaches the agent to choose a placement (existing stack, in-file
-    middleware, `withoutMiddleware()` or a new stack), to probe the target
-    URL before writing, and to order stacks so none shadows another.
-  - It makes the agent ask the developer before critical decisions: stack
-    changes, new hosts or guards, catch-alls, moved URLs.
-  - References: `stack-design.md` (designing a stack), `recipes.md`
-    (webhooks, catch-all slugs, API versions, localized URLs, sub-domain
-    portals, feature-gated routes, conditional loading, package routes,
-    tests) and `routify-guide.md` (discovery, cache, every doctor code).
-  - The guideline asks the agent to propose stack changes instead of making
-    them.
 - **`routify:list --json`** — machine-readable state under a versioned
   schema (`"schema": 1`): paths, every stack with its middleware, prefixes,
   domain and context, and each file with `matched_by`
   (`pattern` | `folder` | `both`).
 - **`routify:doctor`** (`--json`, `--strict`) — diagnoses missing paths,
   invalid or empty stacks, route files that register no route or fail to
-  load, route files that re-apply their stack's middleware, URL prefix or
-  name prefix (`stack_attribute_repeated`), duplicate route names, shadowed
-  routes, and a stale, cold or production-disabled cache. Exits `1` on errors
-  (and on warnings with `--strict`). Files are loaded into an isolated router.
-  - `route_shadowed`: a route can never be reached because an earlier one
-    answers the same method and URI first. That earlier route is domain-less,
-    on the same domain, on a wildcard domain (`{tenant}.example.com`)
-    registered before a fixed one (`admin.example.com`), or a parameterised
-    URI (`/{slug}`, `orders/{order}`) registered before a fixed one (`/plans`,
-    `orders/create`), constraints included. Fallback routes are ignored.
+  load, duplicate route names, and a stale, cold or production-disabled
+  cache. Exits `1` on errors (and on warnings with `--strict`). Files are
+  loaded into an isolated router.
 - **`routify.cache.validate`** (`auto` | `signature` | `none`, default
   `auto`, env `ROUTIFY_CACHE_VALIDATE`) — the cache now notices **added**
   and renamed files by comparing a fingerprint of the scanned tree. `auto`
@@ -184,7 +195,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PHP `^8.2`
 - Laravel `^11.0 || ^12.0`
 
-[Unreleased]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.2.0
 [1.1.1]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.1.1
 [1.1.0]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.1.0
