@@ -13,7 +13,9 @@ use Kirago\Routify\Commands\ListCommand;
 use Kirago\Routify\Commands\OptimizeCommand;
 use Kirago\Routify\Contracts\RouteDiscoverer;
 use Kirago\Routify\Discovery\CachedRouteDiscoverer;
+use Kirago\Routify\Discovery\DirectorySignature;
 use Kirago\Routify\Discovery\FilesystemRouteDiscoverer;
+use Kirago\Routify\Exceptions\InvalidConfigurationException;
 
 final class RoutifyServiceProvider extends ServiceProvider
 {
@@ -33,6 +35,7 @@ final class RoutifyServiceProvider extends ServiceProvider
                     $discoverer,
                     $cache,
                     (string) $config->get('routify.cache.key', 'routify:files'),
+                    $this->signatureFor($config->get('routify.cache.validate', 'auto')),
                 );
             }
 
@@ -76,6 +79,28 @@ final class RoutifyServiceProvider extends ServiceProvider
         }
 
         $this->app->make(RoutifyManager::class)->discover();
+    }
+
+    /**
+     * Resolve routify.cache.validate (ADR-0015). Production never walks the
+     * tree; test runs walk it once per process (code does not change during
+     * a run); any other environment walks it once per request.
+     */
+    private function signatureFor(mixed $mode): ?DirectorySignature
+    {
+        return match ($mode) {
+            'none' => null,
+            'signature' => new DirectorySignature,
+            'auto' => match (true) {
+                $this->app->environment('production') => null,
+                $this->app->runningUnitTests() => new DirectorySignature(perProcess: true),
+                default => new DirectorySignature,
+            },
+            default => throw new InvalidConfigurationException(sprintf(
+                'routify.cache.validate must be one of: auto, signature, none; %s given.',
+                is_string($mode) ? '"'.$mode.'"' : get_debug_type($mode),
+            )),
+        };
     }
 
     /**
