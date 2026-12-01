@@ -6,6 +6,7 @@ use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Kirago\Routify\Contracts\RouteDiscoverer;
 use Kirago\Routify\Discovery\CachedRouteDiscoverer;
+use Kirago\Routify\Discovery\DirectorySignature;
 
 function spyDiscoverer(array $result = []): RouteDiscoverer
 {
@@ -140,4 +141,89 @@ it('uses distinct cache keys for distinct (basePath, pattern) pairs', function (
     expect($webInModules)->toBe(['/app/Modules:web*.php']);
     expect($apiInFeatures)->toBe(['/app/Features:api*.php']);
     expect($inner->calls)->toBe(3);
+});
+
+// ---------------------------------------------------------------------------
+// 1.2 — entry format and signature validation (ADR-0015)
+// ---------------------------------------------------------------------------
+
+it('stores entries as files plus a null signature when validation is off', function (): void {
+    $real = str_replace('\\', '/', __FILE__);
+    $cache = arrayCache();
+    $cached = new CachedRouteDiscoverer(spyDiscoverer([$real]), $cache, 'routify:files');
+
+    $cached->discover('/tmp', 'api*.php');
+
+    expect($cache->get(CachedRouteDiscoverer::cacheKey('routify:files', '/tmp', 'api*.php')))
+        ->toBe(['files' => [$real], 'signature' => null]);
+});
+
+it('stores the current signature of the base path when validation is on', function (): void {
+    $root = routifyTempTree(['A/Routes/api/billing.php']);
+    $real = str_replace('\\', '/', __FILE__);
+    $cache = arrayCache();
+    $cached = new CachedRouteDiscoverer(spyDiscoverer([$real]), $cache, 'routify:files', new DirectorySignature);
+
+    $cached->discoverInFolder($root, 'api');
+
+    expect($cache->get(CachedRouteDiscoverer::folderCacheKey('routify:files', $root, 'api')))
+        ->toBe(['files' => [$real], 'signature' => (new DirectorySignature)->compute($root)]);
+});
+
+it('treats a 1.1-format entry (bare list) as stale and rewrites it', function (): void {
+    $real = str_replace('\\', '/', __FILE__);
+    $cache = arrayCache();
+    $key = CachedRouteDiscoverer::cacheKey('routify:files', '/tmp', 'api*.php');
+    $cache->forever($key, [$real]);
+    $inner = spyDiscoverer([$real]);
+
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files'))->discover('/tmp', 'api*.php');
+
+    expect($inner->calls)->toBe(1)
+        ->and($cache->get($key))->toBe(['files' => [$real], 'signature' => null]);
+});
+
+it('rescans when the tree signature changed since the entry was written', function (): void {
+    $root = routifyTempTree(['A/Routes/api/billing.php']);
+    $real = str_replace('\\', '/', __FILE__);
+    $cache = arrayCache();
+    $inner = spyDiscoverer([$real]);
+
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files', new DirectorySignature))->discoverInFolder($root, 'api');
+    routifyWriteFile($root.'/A/Routes/api/late.php');
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files', new DirectorySignature))->discoverInFolder($root, 'api');
+
+    expect($inner->folderCalls)->toBe(2);
+});
+
+it('keeps the hit when the tree signature is unchanged', function (): void {
+    $root = routifyTempTree(['A/Routes/api/billing.php']);
+    $real = str_replace('\\', '/', __FILE__);
+    $cache = arrayCache();
+    $inner = spyDiscoverer([$real]);
+
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files', new DirectorySignature))->discoverInFolder($root, 'api');
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files', new DirectorySignature))->discoverInFolder($root, 'api');
+
+    expect($inner->folderCalls)->toBe(1);
+});
+
+it('ignores added files when signature validation is off', function (): void {
+    $root = routifyTempTree(['A/Routes/api/billing.php']);
+    $real = str_replace('\\', '/', __FILE__);
+    $cache = arrayCache();
+    $inner = spyDiscoverer([$real]);
+
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files'))->discoverInFolder($root, 'api');
+    routifyWriteFile($root.'/A/Routes/api/late.php');
+    (new CachedRouteDiscoverer($inner, $cache, 'routify:files'))->discoverInFolder($root, 'api');
+
+    expect($inner->folderCalls)->toBe(1);
+});
+
+it('extracts the file list from a well-formed entry only', function (): void {
+    expect(CachedRouteDiscoverer::filesFromEntry(['files' => ['/a.php'], 'signature' => null]))->toBe(['/a.php'])
+        ->and(CachedRouteDiscoverer::filesFromEntry(['/a.php']))->toBeNull()
+        ->and(CachedRouteDiscoverer::filesFromEntry(null))->toBeNull()
+        ->and(CachedRouteDiscoverer::filesFromEntry(['files' => 'x', 'signature' => null]))->toBeNull();
 });
