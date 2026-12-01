@@ -9,28 +9,31 @@ use Kirago\Routify\Contracts\RouteDiscoverer;
 
 final class CachedRouteDiscoverer implements RouteDiscoverer
 {
+    /**
+     * @param  DirectorySignature|null  $signature  null = no signature check
+     *                                              (cache.validate = none)
+     */
     public function __construct(
         private readonly RouteDiscoverer $inner,
         private readonly Cache $cache,
         private readonly string $keyPrefix,
+        private readonly ?DirectorySignature $signature = null,
     ) {}
 
     public function discover(string $basePath, string $pattern): array
     {
-        $key = self::cacheKey($this->keyPrefix, $basePath, $pattern);
-
         return $this->rememberValidated(
-            $key,
+            self::cacheKey($this->keyPrefix, $basePath, $pattern),
+            $basePath,
             fn (): array => $this->inner->discover($basePath, $pattern),
         );
     }
 
     public function discoverInFolder(string $basePath, string $folderName): array
     {
-        $key = self::folderCacheKey($this->keyPrefix, $basePath, $folderName);
-
         return $this->rememberValidated(
-            $key,
+            self::folderCacheKey($this->keyPrefix, $basePath, $folderName),
+            $basePath,
             fn (): array => $this->inner->discoverInFolder($basePath, $folderName),
         );
     }
@@ -53,26 +56,56 @@ final class CachedRouteDiscoverer implements RouteDiscoverer
     }
 
     /**
-     * Get-validate-or-rescan. A cached entry that lists at least one path
-     * that no longer exists on disk is treated as stale: it is forgotten
-     * and the inner discoverer is consulted again. This is the auto-heal
-     * mechanism that keeps the package usable after a deploy renames or
-     * deletes a route file without anyone running `routify:clear`.
+     * The file list of a well-formed 1.2 entry, or null for anything else
+     * (missing entry, 1.1 bare list, corrupted value).
      *
-     * Cost: O(n) is_file() calls per cache hit. Negligible vs. the cost of
-     * a full Symfony Finder scan, which is exactly what this saves on hits.
+     * @return list<string>|null
+     */
+    public static function filesFromEntry(mixed $entry): ?array
+    {
+        if (! is_array($entry)
+            || ! array_key_exists('files', $entry)
+            || ! array_key_exists('signature', $entry)
+            || ! is_array($entry['files'])
+        ) {
+            return null;
+        }
+
+        $files = [];
+        foreach ($entry['files'] as $file) {
+            if (! is_string($file)) {
+                return null;
+            }
+            $files[] = $file;
+        }
+
+        return $files;
+    }
+
+    /**
+     * Get-validate-or-rescan. An entry is honoured only when it is a 1.2
+     * entry, every listed file still exists (ADR-0014) and — when signature
+     * validation is on — the tree signature is unchanged (ADR-0015).
+     *
+     * The signature is computed BEFORE rescanning: if the tree moves during
+     * the scan, the stored signature is the older one and the next read
+     * rescans again instead of trusting a half-updated list.
      *
      * @param  callable(): list<string>  $producer
      * @return list<string>
      */
-    private function rememberValidated(string $key, callable $producer): array
+    private function rememberValidated(string $key, string $basePath, callable $producer): array
     {
         /** @var mixed $cached */
         $cached = $this->cache->get($key);
+        $current = $this->signature?->compute($basePath);
 
-        if (is_array($cached) && self::allExist($cached)) {
-            /** @var list<string> $cached */
-            return $cached;
+        $files = self::filesFromEntry($cached);
+        if ($files !== null
+            && self::allExist($files)
+            && ($current === null || (is_array($cached) && ($cached['signature'] ?? null) === $current))
+        ) {
+            return $files;
         }
 
         if ($cached !== null) {
@@ -80,18 +113,18 @@ final class CachedRouteDiscoverer implements RouteDiscoverer
         }
 
         $fresh = $producer();
-        $this->cache->forever($key, $fresh);
+        $this->cache->forever($key, ['files' => $fresh, 'signature' => $current]);
 
         return $fresh;
     }
 
     /**
-     * @param  array<int|string, mixed>  $files
+     * @param  list<string>  $files
      */
     private static function allExist(array $files): bool
     {
         foreach ($files as $file) {
-            if (! is_string($file) || ! is_file($file)) {
+            if (! is_file($file)) {
                 return false;
             }
         }

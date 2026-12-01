@@ -24,7 +24,7 @@ it('persists every (basePath, pattern) result on first discovery', function (): 
     Routify::discoverApi();
 
     expect(cache()->has($apiKey))->toBeTrue();
-    expect(cache()->get($apiKey))->toBeArray()->toHaveCount(4);
+    expect(cache()->get($apiKey)['files'])->toBeArray()->toHaveCount(4);
 });
 
 it('skips the filesystem on a cache hit (manifest restored from cache)', function (): void {
@@ -34,7 +34,10 @@ it('skips the filesystem on a cache hit (manifest restored from cache)', functio
     // the disk; the seeded manifest must therefore reference real files
     // (any real fixture file does the job here).
     $seeded = [str_replace('\\', '/', dirname(__DIR__).'/fixtures/modules/ModuleA/Routes/api.php')];
-    cache()->forever($apiKey, $seeded);
+    // 1.2 entry format; signature validation off so the seeded entry is honoured as-is.
+    config()->set('routify.cache.validate', 'none');
+    $this->app->forgetInstance(RouteDiscoverer::class);
+    cache()->forever($apiKey, ['files' => $seeded, 'signature' => null]);
 
     /** @var CachedRouteDiscoverer $discoverer */
     $discoverer = $this->app->make(RouteDiscoverer::class);

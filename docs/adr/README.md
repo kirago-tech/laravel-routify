@@ -27,10 +27,12 @@ Decisions*](https://cognitect.com/blog/2011/11/15/documenting-architecture-decis
 - [ADR-0003 — Patterns glob configurables et stacks comme abstraction](0003-patterns-glob-et-stacks.md)
 - [ADR-0004 — Console et channels : bypass de `Route::group()`](0004-bypass-route-group-console-channels.md)
 - [ADR-0013 — Découverte par dossier en coexistence avec les patterns (1.1)](0013-decouverte-par-dossier.md)
+- [ADR-0016 — Un seul parcours du système de fichiers par chemin (1.2)](0016-inventaire-unique-par-chemin.md)
 
 ### Cache de découverte
 - [ADR-0005 — Cache opt-in via decorator et clé hashée par couple `(basePath, pattern)`](0005-cache-decorator-cle-hashee.md)
 - [ADR-0014 — Cache auto-heal et escape hatch des commandes `routify:*`](0014-cache-auto-heal.md)
+- [ADR-0015 — Cache validé par signature de l'arborescence, selon l'environnement (1.2)](0015-cache-valide-par-signature-arborescence.md)
 
 ### API publique
 - [ADR-0006 — Value objects `final readonly` et withers immuables](0006-value-objects-readonly.md)
@@ -44,3 +46,4 @@ Decisions*](https://cognitect.com/blog/2011/11/15/documenting-architecture-decis
 - [ADR-0010 — Exceptions explicites, pas de `try/catch` silencieux](0010-exceptions-explicites.md)
 - [ADR-0011 — Quatre commandes Artisan : `list`, `cache`, `clear`, `optimize`](0011-commandes-artisan.md)
 - [ADR-0012 — Versioning par tags Git, pas de champ `version` dans `composer.json`](0012-versioning-par-tags-git.md)
+- [ADR-0017 — Surface pour agents IA : Boost, sorties JSON versionnées et `routify:doctor` (1.2)](0017-surface-pour-agents-ia.md)

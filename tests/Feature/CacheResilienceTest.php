@@ -108,7 +108,7 @@ it('replaces the stale cache value with a fresh scan after detecting missing fil
     // longer contain the ghost path.
     Routify::discover();
 
-    expect(cache()->get($folderKey, []))->not->toContain($tmp.'/routes/api/ghost.php');
+    expect(cache()->get($folderKey)['files'] ?? [])->not->toContain($tmp.'/routes/api/ghost.php');
 });
 
 it('skips a stale path returned directly by the discoverer (cache disabled scenario)', function (): void {

@@ -148,10 +148,29 @@ return [
     | `php artisan routify:optimize` does both in one call — perfect for
     | CI/CD pipelines.
     |
+    | A cached entry is always dropped when one of its files no longer
+    | exists. `validate` decides whether Routify also detects ADDED or
+    | renamed files, by comparing a fingerprint of the scanned tree (the
+    | names of every entry under each path) with the one stored alongside
+    | the entry:
+    |
+    |   - auto      : the default. No fingerprint in production (warm the
+    |                 cache at deploy time with routify:optimize); once per
+    |                 PHP process while running tests (code does not change
+    |                 during a run); on every request anywhere else, so a
+    |                 new route file is picked up locally without
+    |                 routify:clear.
+    |   - signature : fingerprint checked on every request, everywhere.
+    |   - none      : only the missing-file check (1.1 behaviour).
+    |
+    | Checking the fingerprint walks the whole tree: roughly two thirds of
+    | the cost of a full scan, still far cheaper than one scan per stack.
+    |
     */
     'cache' => [
         'enabled' => env('ROUTIFY_CACHE', true),
         'key' => 'routify:files',
         'store' => null,
+        'validate' => env('ROUTIFY_CACHE_VALIDATE', 'auto'),
     ],
 ];

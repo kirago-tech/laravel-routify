@@ -6,6 +6,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-01
+
+### Added
+
+- **Laravel Boost resources.** `resources/boost/guidelines/core.blade.php`
+  and the `routify-development` skill teach AI coding agents where to put
+  route files and what never to repeat. The skill reads the live
+  configuration through `routify:list --json` instead of embedding it.
+  See `docs/adr/0017-surface-pour-agents-ia.md`.
+- **`routify:list --json`** — machine-readable state under a versioned
+  schema (`"schema": 1`): paths, every stack with its middleware, prefixes,
+  domain and context, and each file with `matched_by`
+  (`pattern` | `folder` | `both`).
+- **`routify:doctor`** (`--json`, `--strict`) — diagnoses missing paths,
+  invalid or empty stacks, route files that register no route or fail to
+  load, duplicate route names, and a stale, cold or production-disabled
+  cache. Exits `1` on errors (and on warnings with `--strict`). Files are
+  loaded into an isolated router.
+- **`routify.cache.validate`** (`auto` | `signature` | `none`, default
+  `auto`, env `ROUTIFY_CACHE_VALIDATE`) — the cache now notices **added**
+  and renamed files by comparing a fingerprint of the scanned tree. `auto`
+  skips the check in production, runs it once per process in tests and on
+  every request elsewhere. See `docs/adr/0015-cache-valide-par-signature-arborescence.md`.
+
+### Changed
+
+- **One filesystem scan per path.** `FilesystemRouteDiscoverer` builds one
+  inventory per base path and filters it for every stack and both discovery
+  modes, instead of one Finder walk per stack and mode (16 walks → 1 on an
+  8-stack application). Results are unchanged. See
+  `docs/adr/0016-inventaire-unique-par-chemin.md`.
+- **Cache entry format.** Entries are now `['files' => [...], 'signature' => ?string]`.
+  1.1 entries are detected and rewritten on first read; no action needed.
+  Code that seeds the discovery cache directly must use the new format.
+- `routify:list --stack=<unknown>` now fails with exit code `1` instead of
+  silently listing nothing.
+- Internal: the route-group registration of `RoutifyManager` moved to
+  `Support\StackRouteRegistrar` (no behaviour change).
+
 ## [1.1.1] - 2026-05-27
 
 ### Fixed
@@ -127,7 +166,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PHP `^8.2`
 - Laravel `^11.0 || ^12.0`
 
-[Unreleased]: https://github.com/kirago-tech/laravel-routify/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.2.0
 [1.1.1]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.1.1
 [1.1.0]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.1.0
 [1.0.0]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.0.0

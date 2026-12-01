@@ -12,6 +12,7 @@ use Kirago\Routify\Exceptions\InvalidConfigurationException;
 use Kirago\Routify\Exceptions\RoutifyException;
 use Kirago\Routify\Support\RouteStackBuilder;
 use Kirago\Routify\Support\StackConfig;
+use Kirago\Routify\Support\StackRouteRegistrar;
 
 final class RoutifyManager implements StackLoader
 {
@@ -117,30 +118,7 @@ final class RoutifyManager implements StackLoader
 
     private function registerRouteFile(StackConfig $stack, string $file): bool
     {
-        if ($stack->context !== StackConfig::CONTEXT_HTTP) {
-            require_once $file;
-
-            return false;
-        }
-
-        $group = $this->router;
-
-        if ($stack->middleware !== []) {
-            $group = $group->middleware($stack->middleware);
-        }
-        if ($stack->prefix !== null) {
-            $group = $group->prefix($stack->prefix);
-        }
-        if ($stack->namePrefix !== null) {
-            $group = $group->name($stack->namePrefix);
-        }
-        if ($stack->domain !== null) {
-            $group = $group->domain($stack->domain);
-        }
-
-        $group->group($file);
-
-        return true;
+        return StackRouteRegistrar::register($this->router, $stack, $file);
     }
 
     /**

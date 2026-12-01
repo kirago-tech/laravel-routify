@@ -178,3 +178,46 @@ it('discoverInFolder returns the result sorted alphabetically', function (): voi
 
     expect($found)->toBe($sorted);
 });
+
+// ---------------------------------------------------------------------------
+// 1.2 — single inventory per base path (ADR-0016)
+// ---------------------------------------------------------------------------
+
+it('builds the inventory of a base path once and reuses it across calls', function (): void {
+    touchFile($this->tempDir.'/Mod/Routes/api.php');
+    $discoverer = new FilesystemRouteDiscoverer;
+
+    expect($discoverer->discover($this->tempDir, 'api*.php'))->toHaveCount(1);
+
+    // Added after the inventory was built: the same instance does not see it…
+    touchFile($this->tempDir.'/Mod/Routes/api/late.php');
+    expect($discoverer->discoverInFolder($this->tempDir, 'api'))->toBe([]);
+
+    // …a new instance (= a new request) does.
+    expect((new FilesystemRouteDiscoverer)->discoverInFolder($this->tempDir, 'api'))->toHaveCount(1);
+});
+
+it('never returns a file deleted after the inventory was built', function (): void {
+    $file = touchFile($this->tempDir.'/Mod/Routes/api/billing.php');
+    $discoverer = new FilesystemRouteDiscoverer;
+
+    expect($discoverer->discoverInFolder($this->tempDir, 'api'))->toBe([$file]);
+
+    unlink($file);
+
+    expect($discoverer->discoverInFolder($this->tempDir, 'api'))->toBe([]);
+});
+
+it('still honours a pattern that does not end in .php', function (): void {
+    $php = touchFile($this->tempDir.'/Mod/api.php');
+    $txt = touchFile($this->tempDir.'/Mod/api.txt');
+
+    expect((new FilesystemRouteDiscoverer)->discover($this->tempDir, 'api*'))->toBe([$php, $txt]);
+});
+
+it('keeps folder mode restricted to .php files', function (): void {
+    $php = touchFile($this->tempDir.'/Mod/Routes/api/billing.php');
+    touchFile($this->tempDir.'/Mod/Routes/api/readme.md');
+
+    expect((new FilesystemRouteDiscoverer)->discoverInFolder($this->tempDir, 'api'))->toBe([$php]);
+});
