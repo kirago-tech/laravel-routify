@@ -7,8 +7,8 @@ declare(strict_types=1);
  * after the test by routifyCleanupTempTrees() (wired in tests/Pest.php).
  *
  * @param  array<int|string, string>  $files  either "relative/path.php" entries
- *                                             (content "<?php\n") or
- *                                             "relative/path.php" => content
+ *                                            (content "<?php\n") or
+ *                                            "relative/path.php" => content
  */
 function routifyTempTree(array $files = []): string
 {
