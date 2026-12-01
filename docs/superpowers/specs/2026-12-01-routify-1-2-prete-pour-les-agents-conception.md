@@ -3,7 +3,7 @@
 **Date** : 2026-12-01
 **Branche** : `feature/1.2-agent-ready`
 **Version cible** : 1.2.0 (mineure, rétrocompatible)
-**ADR associés** : [0015](../../adr/0015-cache-valide-par-signature-de-dossiers.md),
+**ADR associés** : [0015](../../adr/0015-cache-valide-par-signature-arborescence.md),
 [0016](../../adr/0016-inventaire-unique-par-chemin.md),
 [0017](../../adr/0017-surface-pour-agents-ia.md)
 
@@ -32,7 +32,7 @@ routes, 10 modules, 8 stacks dont 5 personnalisées) :
 | # | Livrable | ADR |
 |---|----------|-----|
 | A | Inventaire unique par chemin dans `FilesystemRouteDiscoverer` | 0016 |
-| B | Validation du cache par signature de dossiers, option `cache.validate` | 0015 |
+| B | Validation du cache par signature de l'arborescence, option `cache.validate` | 0015 |
 | C | `routify:list --json` (schéma versionné) | 0017 |
 | D | `routify:doctor` (`--json`, `--strict`) | 0017 |
 | E | Guidelines + skill Laravel Boost dans `resources/boost/` | 0017 |
@@ -54,34 +54,54 @@ par **un seul** parcours `Finder::files()->in($basePath)`.
 - `discoverInFolder($basePath, $folderName)` : retourne `[]` si `$basePath` manque (inchangé).
   Filtre l'inventaire : extension `.php` + segment de `getRelativePath()` exactement égal à
   `$folderName` (logique 1.1 inchangée).
-- Sortie : chemins normalisés `/`, triés, `list<string>` — identique à 1.1.
+- Sortie : chemins normalisés `/`, triés, `list<string>` — identique à 1.1. Les chemins
+  retournés sont filtrés par `is_file()` : un fichier supprimé après la constitution de
+  l'inventaire (même processus) n'est jamais rendu — l'auto-heal de l'ADR-0014 reste juste.
 - Le contrat `RouteDiscoverer` ne change pas. Aucune méthode publique ajoutée.
 
 **Critère** : la suite Pest 1.1 passe sans modification ; un test prouve qu'un seul parcours est
 fait pour N appels (compteur via sous-classe de test ou via l'observation du memo).
 
-## 4. B — Cache validé par signature de dossiers
+## 4. B — Cache validé par signature de l'arborescence
 
-### 4.1 `DirectorySignature`
+### 4.1 Mesures qui fondent la décision
+
+Sur `kiramenu/app/Modules` (2 606 fichiers, moyenne de 5 passes, poste Windows) :
+
+| Opération | Durée |
+|-----------|-------|
+| Un parcours Finder complet | 174 ms |
+| 1.1 sans cache : jusqu'à 16 parcours | ~2,8 s |
+| Marche des dossiers, signature par `mtime` | 113 ms |
+| Marche de toutes les entrées, signature par noms | 116 ms |
+
+La signature par noms coûte autant que celle par `mtime`, mais elle est **exacte** : `filemtime()`
+n'a qu'une résolution d'une seconde en PHP (un ajout dans la même seconde que l'écriture du cache
+passerait inaperçu) et la `mtime` des dossiers se propage mal sur certains volumes montés. Elle
+est retenue.
+
+### 4.2 `DirectorySignature`
 
 Nouvelle classe `Kirago\Routify\Discovery\DirectorySignature` (`final`) :
 
 ```php
+public function __construct(bool $perProcess = false)
 public function compute(string $basePath): string
+public static function flushProcessMemo(): void
 ```
 
-- Parcourt **tous les dossiers** sous `$basePath` (racine incluse), sans suivre les liens
-  symboliques (cohérent avec Finder par défaut).
-- Empreinte = `xxh128` de la liste triée des lignes `"<chemin relatif normalisé>|<mtime>"`.
+- Parcourt **toutes les entrées** sous `$basePath` (`RecursiveDirectoryIterator`, `SKIP_DOTS`,
+  liens symboliques non suivis), relève leur chemin relatif normalisé `/` (dossiers suffixés `/`),
+  trie, hache en `xxh128`.
 - `$basePath` inexistant → constante `'missing'`.
-- Résultat mémoïsé par `basePath` pour la durée de vie de l'instance : une seule marche par
-  chemin et par requête, partagée par toutes les stacks.
+- Mémoïsation par `basePath` :
+  - `perProcess = false` : memo d'instance → une marche par chemin **et par requête**, partagée
+    par toutes les stacks ;
+  - `perProcess = true` : memo **statique** → une marche par chemin **et par processus**. Réservé
+    aux tests, où le code ne change pas pendant l'exécution. `flushProcessMemo()` le vide (tests du
+    package).
 
-Fondement : ajouter, supprimer ou renommer une entrée modifie la `mtime` de son dossier parent
-(ext4, APFS, NTFS). Marcher *tous* les dossiers — et non la seule racine, cas rejeté par
-l'ADR-0014 — couvre les changements à n'importe quelle profondeur.
-
-### 4.2 Format d'entrée de cache
+### 4.3 Format d'entrée de cache
 
 ```php
 ['files' => list<string>, 'signature' => ?string]
@@ -92,12 +112,12 @@ Lecture (`rememberValidated`) :
 1. Entrée absente ou pas au format ci-dessus (dont le format 1.1 = liste nue) → périmée.
 2. Un chemin de `files` n'existe plus (`is_file`) → périmée. **Toujours actif**, quel que soit
    le mode (garde-fou ADR-0014 conservé).
-3. Validation par signature active et `signature` ≠ `compute($basePath)` → périmée.
+3. Signature active et `signature` ≠ `compute($basePath)` → périmée.
 4. Périmée → `forget`, rescan via l'inner, réécriture `{files, signature courante ou null}`.
 
 La migration depuis 1.1 est donc automatique : la première lecture réécrit l'entrée.
 
-### 4.3 Configuration
+### 4.4 Configuration
 
 ```php
 'cache' => [
@@ -110,8 +130,8 @@ La migration depuis 1.1 est donc automatique : la première lecture réécrit l'
 
 | Valeur | Effet |
 |--------|-------|
-| `auto` (défaut) | `signature` sauf si `app()->environment('production')` → `none` |
-| `signature` | signature vérifiée à chaque lecture |
+| `auto` (défaut) | `production` → aucune signature ; tests (`runningUnitTests()`) → signature **par processus** ; sinon → signature **par requête** |
+| `signature` | signature par requête, quel que soit l'environnement |
 | `none` | seule la vérification `is_file` (comportement 1.1.1) |
 
 Valeur inconnue → `InvalidConfigurationException` à la résolution du discoverer.
@@ -119,12 +139,14 @@ Le `RoutifyServiceProvider` résout le mode et passe une `?DirectorySignature` a
 `CachedRouteDiscoverer` (`null` = `none`). L'explication va dans le bloc `/* |---| */` de la
 section cache, aucun commentaire inline dans le tableau.
 
-### 4.4 Limites documentées
+### 4.5 Effets attendus
 
-- Volumes montés Docker Desktop (Windows/macOS) : `mtime` de dossier parfois non propagée →
-  `routify:clear` reste le recours, ou `validate = none` + `routify:optimize`.
-- Modifier le *contenu* d'un fichier ne change pas la signature : sans objet, le cache ne
-  stocke que des chemins.
+- Local : un fichier ajouté, supprimé ou renommé est vu au boot suivant (~115 ms de vérification
+  sur 2 600 fichiers, contre ~2,8 s de scans en 1.1 sans cache).
+- Tests : une vérification par processus, au lieu de l'empreinte de code de kiramenu (~384 ms) ;
+  `tests/bootstrap.php` et le `ROUTIFY_CACHE_KEY` dynamique deviennent inutiles, le store `file`
+  de `phpunit.xml` reste conseillé.
+- Production : aucun surcoût ; `routify:optimize` au déploiement.
 
 ## 5. C — `routify:list --json`
 
@@ -256,8 +278,9 @@ point 1.
 - **A** : un seul parcours par chemin ; parité des résultats `discover` / `discoverInFolder`
   avec 1.1 sur les fixtures ; pattern non-`.php` toujours honoré ; chemin manquant (throw / `[]`).
 - **B** : `DirectorySignature` change à l'ajout, la suppression, le renommage (profondeur > 1),
-  stable sinon, `'missing'` ; cache : fichier ajouté vu en mode `signature`, ignoré en `none` ;
-  format 1.1 migré ; `is_file` actif en `none` ; résolution `auto` selon l'environnement ;
+  stable sinon, `'missing'`, memo d'instance vs memo par processus (+ `flushProcessMemo()`) ;
+  cache : fichier ajouté vu en mode `signature`, ignoré en `none` ; format 1.1 migré ; `is_file`
+  actif en `none` ; résolution `auto` selon l'environnement (production / tests / local) ;
   valeur invalide → exception.
 - **C** : schéma JSON, `matched_by` = `both`, stacks désactivées, filtre, stack inconnue → 1.
 - **D** : chaque code de constat sur une fixture dédiée ; routeur applicatif intact après

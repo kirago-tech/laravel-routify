@@ -28,6 +28,9 @@ mémoire.
   tous les fichiers, pas seulement les `.php`).
 - `discoverInFolder()` filtre l'inventaire sur l'extension `.php` et un segment de chemin relatif
   égal au nom du dossier, comme en 1.1.
+- Les chemins retournés sont filtrés par `is_file()` : un fichier supprimé après la constitution
+  de l'inventaire, dans le même processus, n'est jamais rendu. L'auto-heal de l'ADR-0014 reste
+  donc juste même quand l'inventaire est réutilisé.
 - Le contrat `RouteDiscoverer`, les erreurs (`RoutifyException` sur chemin manquant pour
   `discover()`, `[]` pour `discoverInFolder()`), le tri et la normalisation des chemins sont
   inchangés.
