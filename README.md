@@ -326,6 +326,9 @@ Every method returns the builder, so order is irrelevant. `load()` is the termin
 ```bash
 php artisan routify:list                # tabular view of every discovered file
 php artisan routify:list --stack=api    # restrict to one stack
+php artisan routify:list --json         # machine-readable state (schema 1), for CI and AI agents
+php artisan routify:doctor              # diagnose configuration, route files and cache
+php artisan routify:doctor --strict     # fail on warnings too (CI)
 php artisan routify:cache               # warm the discovery cache
 php artisan routify:clear               # invalidate the discovery cache
 php artisan routify:optimize            # clear + cache in one call
@@ -335,6 +338,16 @@ php artisan routify:optimize            # clear + cache in one call
 when `routify.cache.enabled` is `true` (typically `ROUTIFY_CACHE=true` in
 production). The cache is on the filesystem scan — Laravel's own
 `route:cache` is orthogonal and complementary.
+
+`routify:doctor` reports, with stable codes (`--json`): missing paths
+(`path_missing`), invalid stacks (`stack_invalid`), files that throw while
+loading (`file_load_failed`), enabled stacks with no file (`stack_empty`),
+stack files that register no route (`file_without_routes`), duplicate route
+names (`duplicate_route_name`), a stale or cold cache (`cache_stale`,
+`cache_cold`) and a cache disabled in production
+(`cache_disabled_in_production`). It exits with `1` on errors — and on
+warnings with `--strict`. Route files are loaded into an isolated router; your
+application routes are never touched.
 
 ---
 
@@ -359,6 +372,21 @@ php artisan view:cache
 php artisan routify:optimize     # clears stale entries, re-warms the discovery cache
 ```
 
+### How the cache notices new files
+
+Every cached entry stores a fingerprint of the scanned tree (the names of all
+its entries). `routify.cache.validate` decides when it is checked:
+
+| Value | Behaviour |
+|-------|-----------|
+| `auto` (default) | production: never — warm the cache at deploy with `routify:optimize`; tests: once per PHP process; anywhere else: on every request, so a new route file shows up locally without `routify:clear` |
+| `signature` | on every request, everywhere |
+| `none` | only files that disappeared are detected (1.1 behaviour) |
+
+Checking the fingerprint walks the whole tree (about two thirds of the cost of
+one scan). Since 1.2 a cold discovery scans each path **once** for all stacks,
+instead of once per stack and per discovery mode.
+
 ### CI/CD via Composer scripts
 
 To trigger Routify's cache refresh automatically on `composer install` /
@@ -380,6 +408,26 @@ To trigger Routify's cache refresh automatically on `composer install` /
 
 The `routify:optimize` call is a no-op when the cache is disabled, so it is
 safe to keep enabled across all environments.
+
+---
+
+## AI agents (Laravel Boost)
+
+Routify ships [Laravel Boost](https://github.com/laravel/boost) resources:
+a short guideline and a `routify-development` skill that teach coding agents
+(Claude Code, Cursor, Copilot, Codex…) to create route files in the right stack
+folder and never to repeat the stack's middleware or prefixes. Install or
+refresh them with:
+
+```bash
+php artisan boost:install   # first time, select kirago/laravel-routify
+php artisan boost:update    # after upgrading Routify
+```
+
+The skill contains no project-specific values: it tells the agent to read the
+live configuration with `php artisan routify:list --json` and to check its work
+with `php artisan routify:doctor`, so it can never drift from your
+`config/routify.php`.
 
 ---
 
