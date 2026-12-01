@@ -9,6 +9,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\ServiceProvider;
 use Kirago\Routify\Commands\CacheCommand;
 use Kirago\Routify\Commands\ClearCommand;
+use Kirago\Routify\Commands\DoctorCommand;
 use Kirago\Routify\Commands\ListCommand;
 use Kirago\Routify\Commands\OptimizeCommand;
 use Kirago\Routify\Contracts\RouteDiscoverer;
@@ -60,6 +61,7 @@ final class RoutifyServiceProvider extends ServiceProvider
                 CacheCommand::class,
                 ClearCommand::class,
                 OptimizeCommand::class,
+                DoctorCommand::class,
             ]);
         }
 
