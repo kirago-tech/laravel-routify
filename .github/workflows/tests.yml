@@ -54,6 +54,16 @@ jobs:
             composer-${{ runner.os }}-${{ matrix.php }}-${{ matrix.laravel }}-
             composer-${{ runner.os }}-${{ matrix.php }}-
 
+      # Every laravel/framework 11.x release is covered by security advisories
+      # that will not be fixed (Laravel 11 is out of security support), so
+      # Composer refuses to install any of them. Laravel 11 compatibility is
+      # still tested: the advisory block is lifted for laravel/framework only,
+      # in the Laravel 11 rows only. Applications should upgrade Laravel.
+      - name: Allow advisory-affected Laravel 11 releases (CI only)
+        if: matrix.laravel == '11.*'
+        run: |
+          php -r '$f = "composer.json"; $j = json_decode(file_get_contents($f), true); $j["config"]["policy"]["advisories"]["ignore"] = ["laravel/framework"]; file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).PHP_EOL);'
+
       - name: Install dependencies
         run: |
           composer require \
