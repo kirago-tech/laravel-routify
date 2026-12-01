@@ -136,6 +136,160 @@ it('does not report unnamed routes that only inherit a group name prefix', funct
     expect(doctorFinding(doctorRun(), 'duplicate_route_name'))->toBeNull();
 });
 
+it('warns when a route file repeats its stack middleware', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/api/orders.php', routifyRouteFile("Route::middleware(['api', 'auth'])->get('/orders', fn () => 'o')->name('orders.index');"));
+    doctorConfigure($root);
+
+    $finding = doctorFinding(doctorRun(), 'stack_attribute_repeated');
+
+    expect($finding?->level)->toBe(Finding::WARNING)
+        ->and($finding?->file)->toBe('Shop/Routes/api/orders.php')
+        ->and($finding?->message)->toContain('middleware "api" declared again');
+});
+
+it('warns when a route file repeats its stack URL prefix or name prefix', function (string $body, string $expected): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/api/orders.php', routifyRouteFile($body));
+    doctorConfigure($root);
+
+    $finding = doctorFinding(doctorRun(), 'stack_attribute_repeated');
+
+    expect($finding?->message)->toContain($expected);
+})->with([
+    'url prefix' => ["Route::prefix('api')->get('/orders', fn () => 'o')->name('orders.index');", 'api/api/orders'],
+    'name prefix' => ["Route::get('/orders', fn () => 'o')->name('api.orders.index');", 'api.api.orders.index'],
+]);
+
+it('does not flag a stack whose prefix only looks similar', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/api/apiary.php', routifyRouteFile("Route::get('/apiary', fn () => 'a')->name('apiary.index');"));
+    doctorConfigure($root);
+
+    expect(doctorFinding(doctorRun(), 'stack_attribute_repeated'))->toBeNull();
+});
+
+it('warns about a route shadowed by an earlier one with the same method and URI', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Blog/Routes/web/home.php', routifyRouteFile("Route::get('/', fn () => 'blog')->name('blog.home');"));
+    doctorConfigure($root);
+
+    $finding = doctorFinding(doctorRun(), 'route_shadowed');
+
+    expect($finding?->level)->toBe(Finding::WARNING)
+        ->and($finding?->message)->toContain('GET /')
+        ->and($finding?->files)->toBe(['Blog/Routes/web/home.php', 'Shop/Routes/web/home.php']);
+});
+
+it('warns when a domain-less stack registered first captures a URI of a domain stack', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/tenant/home.php', routifyRouteFile("Route::get('/', fn () => 'tenant')->name('home');"));
+    doctorConfigure($root, [
+        'web' => ['pattern' => null, 'middleware' => ['web']],
+        'tenant' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'tenant.', 'domain' => '{tenant}.example.test'],
+    ]);
+
+    $finding = doctorFinding(doctorRun(), 'route_shadowed');
+
+    expect($finding?->message)->toContain('{tenant}.example.test')
+        ->and($finding?->files)->toBe(['Shop/Routes/tenant/home.php', 'Shop/Routes/web/home.php']);
+});
+
+it('warns when a wildcard domain registered first captures a fixed sub-domain', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/tenant/dashboard.php', routifyRouteFile("Route::get('/dashboard', fn () => 't')->name('dashboard');"));
+    routifyWriteFile($root.'/Shop/Routes/admin/dashboard.php', routifyRouteFile("Route::get('/dashboard', fn () => 'a')->name('dashboard');"));
+    doctorConfigure($root, [
+        'web' => ['pattern' => null, 'middleware' => ['web']],
+        'tenant' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'tenant.', 'domain' => '{tenant}.example.test'],
+        'admin' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'admin.', 'domain' => 'admin.example.test'],
+    ]);
+
+    $finding = doctorFinding(doctorRun(), 'route_shadowed');
+
+    expect($finding?->stack)->toBe('admin')
+        ->and($finding?->message)->toContain('admin.example.test/dashboard')
+        ->and($finding?->message)->toContain('{tenant}.example.test');
+});
+
+it('warns when a domain-less redirect captures a URI of a fixed sub-domain', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Account/Routes/web/settings.php', routifyRouteFile("Route::redirect('settings', '/settings/profile');"));
+    routifyWriteFile($root.'/Platform/Routes/admin/settings.php', routifyRouteFile("Route::get('/settings', fn () => 's')->name('settings.edit');"));
+    doctorConfigure($root, [
+        'web' => ['pattern' => null, 'middleware' => ['web']],
+        'admin' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'admin.', 'domain' => 'admin.example.test'],
+    ]);
+
+    $finding = doctorFinding(doctorRun(), 'route_shadowed');
+
+    expect($finding?->stack)->toBe('admin')
+        ->and($finding?->message)->toContain('admin.example.test/settings');
+});
+
+it('accepts a fixed sub-domain registered before the wildcard domain', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/tenant/dashboard.php', routifyRouteFile("Route::get('/dashboard', fn () => 't')->name('dashboard');"));
+    routifyWriteFile($root.'/Shop/Routes/admin/dashboard.php', routifyRouteFile("Route::get('/dashboard', fn () => 'a')->name('dashboard');"));
+    doctorConfigure($root, [
+        'web' => ['pattern' => null, 'middleware' => ['web']],
+        'admin' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'admin.', 'domain' => 'admin.example.test'],
+        'tenant' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'tenant.', 'domain' => '{tenant}.example.test'],
+    ]);
+
+    expect(doctorFinding(doctorRun(), 'route_shadowed'))->toBeNull();
+});
+
+it('warns when an earlier parameterised route captures a later fixed URI', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Blog/Routes/web/slug.php', routifyRouteFile("Route::get('/{slug}', fn () => 's')->name('showcase');"));
+    routifyWriteFile($root.'/Shop/Routes/web/plans.php', routifyRouteFile("Route::get('/plans', fn () => 'p')->name('plans');"));
+    doctorConfigure($root);
+
+    $finding = doctorFinding(doctorRun(), 'route_shadowed');
+
+    expect($finding?->message)->toContain('GET /plans')
+        ->and($finding?->message)->toContain('/{slug}')
+        ->and($finding?->files)->toBe(['Blog/Routes/web/slug.php', 'Shop/Routes/web/plans.php']);
+});
+
+it('accepts a parameterised route whose constraint excludes the fixed URI', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Blog/Routes/web/slug.php', routifyRouteFile("Route::get('/{slug}', fn () => 's')->where('slug', '[0-9]+')->name('showcase');"));
+    routifyWriteFile($root.'/Shop/Routes/web/plans.php', routifyRouteFile("Route::get('/plans', fn () => 'p')->name('plans');"));
+    doctorConfigure($root);
+
+    expect(doctorFinding(doctorRun(), 'route_shadowed'))->toBeNull();
+});
+
+it('ignores fallback routes, which Laravel always tries last', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Blog/Routes/web/fallback.php', routifyRouteFile("Route::fallback(fn () => 'nf');"));
+    routifyWriteFile($root.'/Shop/Routes/web/plans.php', routifyRouteFile("Route::get('/plans', fn () => 'p')->name('plans');"));
+    doctorConfigure($root);
+
+    expect(doctorFinding(doctorRun(), 'route_shadowed'))->toBeNull();
+});
+
+it('accepts the same URI on a domain stack registered before a domain-less one', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/tenant/home.php', routifyRouteFile("Route::get('/', fn () => 'tenant')->name('home');"));
+    doctorConfigure($root, [
+        'tenant' => ['pattern' => null, 'middleware' => ['web'], 'name' => 'tenant.', 'domain' => '{tenant}.example.test'],
+        'web' => ['pattern' => null, 'middleware' => ['web']],
+    ]);
+
+    expect(doctorFinding(doctorRun(), 'route_shadowed'))->toBeNull();
+});
+
+it('accepts the same URI with different methods', function (): void {
+    $root = healthyTree();
+    routifyWriteFile($root.'/Blog/Routes/web/home.php', routifyRouteFile("Route::post('/', fn () => 'blog')->name('blog.store');"));
+    doctorConfigure($root);
+
+    expect(doctorFinding(doctorRun(), 'route_shadowed'))->toBeNull();
+});
+
 it('never touches the application router', function (): void {
     doctorConfigure(healthyTree());
     $router = app('router');
