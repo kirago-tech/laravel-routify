@@ -123,6 +123,19 @@ it('warns about a route name registered twice, listing both files', function ():
         ->and($finding?->files)->toBe(['Blog/Routes/api/posts.php', 'Shop/Routes/api/products.php']);
 });
 
+it('does not report unnamed routes that only inherit a group name prefix', function (): void {
+    // Laravel names an unnamed route in a name-prefixed group after the
+    // prefix alone ("api.", "api.orders."): that is not a declared name.
+    $root = healthyTree();
+    routifyWriteFile($root.'/Shop/Routes/api/orders.php', routifyRouteFile("Route::redirect('/orders', '/orders/list');"));
+    routifyWriteFile($root.'/Blog/Routes/api/posts.php', routifyRouteFile("Route::redirect('/posts', '/posts/list');"));
+    routifyWriteFile($root.'/Blog/Routes/api/tags.php', routifyRouteFile("Route::name('tags.')->group(fn () => Route::redirect('/tags', '/t'));"));
+    routifyWriteFile($root.'/Shop/Routes/api/labels.php', routifyRouteFile("Route::name('tags.')->group(fn () => Route::redirect('/labels', '/l'));"));
+    doctorConfigure($root);
+
+    expect(doctorFinding(doctorRun(), 'duplicate_route_name'))->toBeNull();
+});
+
 it('never touches the application router', function (): void {
     doctorConfigure(healthyTree());
     $router = app('router');

@@ -196,7 +196,10 @@ final class Doctor
 
         foreach ($routes as $route) {
             $name = $route->getName();
-            if ($name !== null) {
+            // An unnamed route inside a name-prefixed group gets the prefix
+            // alone as its name ("tenant.", "api.orders."): it declares no
+            // name of its own, so it cannot collide with anything.
+            if ($name !== null && ! str_ends_with($name, '.')) {
                 $routeNames[$name][] = $file->relative;
             }
         }
