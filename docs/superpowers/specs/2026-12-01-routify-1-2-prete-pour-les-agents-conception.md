@@ -242,14 +242,14 @@ Boost (≥ 2.x) découvre `resources/boost/guidelines/` et `resources/boost/skil
 ```
 resources/boost/
 ├── guidelines/core.blade.php
-└── skills/routify-development/
+└── skills/laravel-routify-development/
     ├── SKILL.md
     └── references/routify-guide.md
 ```
 
 **`core.blade.php`** (~10 lignes, toujours chargé) : ce qu'est Routify ; ne jamais enregistrer
 des routes de module à la main (`bootstrap/app.php`, provider) ; déposer le fichier dans le
-dossier de la stack ; activer le skill `routify-development` pour tout travail sur les routes.
+dossier de la stack ; activer le skill `laravel-routify-development` pour tout travail sur les routes.
 
 **`SKILL.md`** (frontmatter `name`, `description`, `license: MIT`, `metadata.author: Kirago`) :
 quand l'activer ; **workflow** : 1) `php artisan routify:list --json` pour connaître les stacks

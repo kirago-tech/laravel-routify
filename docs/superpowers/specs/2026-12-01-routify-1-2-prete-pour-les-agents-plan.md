@@ -54,8 +54,8 @@ Orchestra Testbench, Pint, PHPStan niveau 8.
 | `src/Support/Doctor.php` | créer | toutes les vérifications de `doctor` |
 | `src/Commands/DoctorCommand.php` | créer | rendu texte / JSON, codes retour |
 | `resources/boost/guidelines/core.blade.php` | créer | guideline Boost |
-| `resources/boost/skills/routify-development/SKILL.md` | créer | skill Boost |
-| `resources/boost/skills/routify-development/references/routify-guide.md` | créer | référence détaillée du skill |
+| `resources/boost/skills/laravel-routify-development/SKILL.md` | créer | skill Boost |
+| `resources/boost/skills/laravel-routify-development/references/routify-guide.md` | créer | référence détaillée du skill |
 | `README.md`, `CHANGELOG.md` | modifier | documentation de la release |
 
 ---
@@ -2377,8 +2377,8 @@ git commit -m "feat(commands): routify:doctor with --json and --strict"
 
 **Fichiers :**
 - Créer : `resources/boost/guidelines/core.blade.php`
-- Créer : `resources/boost/skills/routify-development/SKILL.md`
-- Créer : `resources/boost/skills/routify-development/references/routify-guide.md`
+- Créer : `resources/boost/skills/laravel-routify-development/SKILL.md`
+- Créer : `resources/boost/skills/laravel-routify-development/references/routify-guide.md`
 - Test : `tests/Feature/BoostResourcesTest.php`
 
 - [ ] **Étape 1 : écrire les tests qui échouent**
@@ -2399,21 +2399,21 @@ it('ships a guideline that Blade can render and that points to the skill', funct
     $rendered = Blade::render((string) file_get_contents(boostPath('guidelines/core.blade.php')));
 
     expect($rendered)->toContain('Routify')
-        ->and($rendered)->toContain('routify-development');
+        ->and($rendered)->toContain('laravel-routify-development');
 });
 
 it('ships a skill whose frontmatter Boost can read', function (): void {
-    $skill = (string) file_get_contents(boostPath('skills/routify-development/SKILL.md'));
+    $skill = (string) file_get_contents(boostPath('skills/laravel-routify-development/SKILL.md'));
 
     expect($skill)->toStartWith("---\n")
-        ->and($skill)->toMatch('/^name: routify-development$/m')
+        ->and($skill)->toMatch('/^name: laravel-routify-development$/m')
         ->and($skill)->toMatch('/^description: .{40,}$/m')
         ->and($skill)->toContain('routify:list --json')
         ->and($skill)->toContain('routify:doctor');
 });
 
 it('ships the reference the skill points to', function (): void {
-    expect(is_file(boostPath('skills/routify-development/references/routify-guide.md')))->toBeTrue();
+    expect(is_file(boostPath('skills/laravel-routify-development/references/routify-guide.md')))->toBeTrue();
 });
 ```
 
@@ -2433,14 +2433,14 @@ Attendu : FAIL, fichiers absents.
 - Route files are discovered and registered automatically by Routify. A file is loaded when it sits in a folder named after a stack (`Routes/api/`, `Routes/web/`, or any custom stack key) under a path listed in `config/routify.php`, or when its file name matches the stack's `pattern`.
 - Never register module route files by hand in `bootstrap/app.php`, `routes/*.php` or a service provider: create the file in the right stack folder instead.
 - Each stack already applies its middleware, URL prefix, route-name prefix and domain. Never repeat them inside a route file.
-- Always activate the `routify-development` skill when creating, moving or debugging route files, or when editing `config/routify.php`.
+- Always activate the `laravel-routify-development` skill when creating, moving or debugging route files, or when editing `config/routify.php`.
 ```
 
-- [ ] **Étape 4 : créer `resources/boost/skills/routify-development/SKILL.md`**
+- [ ] **Étape 4 : créer `resources/boost/skills/laravel-routify-development/SKILL.md`**
 
 ```markdown
 ---
-name: routify-development
+name: laravel-routify-development
 description: Create, place and debug route files in a Laravel application that uses kirago/laravel-routify, including choosing the right stack, custom stacks, console and broadcast files, and the discovery cache.
 license: MIT
 metadata:
@@ -2481,7 +2481,7 @@ kirago/laravel-routify discovers route files spread across modules and registers
 Read `references/routify-guide.md` for discovery modes, custom stacks, domains, contexts, cache modes and troubleshooting.
 ```
 
-- [ ] **Étape 5 : créer `resources/boost/skills/routify-development/references/routify-guide.md`**
+- [ ] **Étape 5 : créer `resources/boost/skills/laravel-routify-development/references/routify-guide.md`**
 
 ````markdown
 # Routify Guide
@@ -2555,7 +2555,7 @@ Commands: `routify:cache` (warm), `routify:clear` (forget), `routify:optimize` (
 Run : `vendor/bin/pest tests/Feature/BoostResourcesTest.php`
 Attendu : 3 passed.
 
-Run : `git check-ignore -v resources/boost/skills/routify-development/SKILL.md`
+Run : `git check-ignore -v resources/boost/skills/laravel-routify-development/SKILL.md`
 Attendu : aucune sortie (le fichier n'est pas ignoré) ; `.gitattributes` n'exclut pas `resources/`,
 il sera donc présent dans l'archive Composer.
 
@@ -2563,7 +2563,7 @@ il sera donc présent dans l'archive Composer.
 
 ```bash
 git add resources/boost tests/Feature/BoostResourcesTest.php
-git commit -m "feat(boost): ship Routify guidelines and routify-development skill for Laravel Boost"
+git commit -m "feat(boost): ship Routify guidelines and laravel-routify-development skill for Laravel Boost"
 ```
 
 ---
@@ -2631,7 +2631,7 @@ Juste avant `## Security considerations`, ajouter :
 ## AI agents (Laravel Boost)
 
 Routify ships [Laravel Boost](https://github.com/laravel/boost) resources:
-a short guideline and a `routify-development` skill that teach coding agents
+a short guideline and a `laravel-routify-development` skill that teach coding agents
 (Claude Code, Cursor, Copilot, Codex…) to create route files in the right stack
 folder and never to repeat the stack's middleware or prefixes. Install or
 refresh them with:
@@ -2657,7 +2657,7 @@ Sous `## [Unreleased]`, insérer :
 ### Added
 
 - **Laravel Boost resources.** `resources/boost/guidelines/core.blade.php`
-  and the `routify-development` skill teach AI coding agents where to put
+  and the `laravel-routify-development` skill teach AI coding agents where to put
   route files and what never to repeat. The skill reads the live
   configuration through `routify:list --json` instead of embedding it.
   See `docs/adr/0017-surface-pour-agents-ia.md`.

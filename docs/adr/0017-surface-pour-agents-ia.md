@@ -26,7 +26,7 @@ Nous livrons trois éléments qui forment ensemble la surface « agents » du pa
 1. **Guidelines et skill Boost**, rédigés en anglais, au format de
    `spatie/laravel-medialibrary` :
    `resources/boost/guidelines/core.blade.php` (court, toujours chargé) et
-   `resources/boost/skills/routify-development/` (`SKILL.md` + `references/`). Ils contiennent
+   `resources/boost/skills/laravel-routify-development/` (`SKILL.md` + `references/`). Ils contiennent
    **uniquement des règles invariantes** (ne pas répéter le middleware ou les préfixes de la
    stack, déposer le fichier dans le dossier de la stack, etc.) et **jamais de valeur de
    configuration**. Pour connaître les stacks réelles, le skill impose de lancer la commande
