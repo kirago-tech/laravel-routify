@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-07
+
+### Changed
+
+- **Boost skill renamed `routify-development` → `laravel-routify-development`.**
+  The folder moved to `resources/boost/skills/laravel-routify-development/`,
+  following the naming convention of Laravel packages that ship a skill. The
+  content is unchanged. The skill is also listed under this name on
+  [skills.sh](https://skills.sh).
+
+### Upgrade notes
+
+- Run `php artisan boost:update` to get the renamed skill. If the old
+  `routify-development` folder is still present in your agent's skills
+  directory (`.claude/skills`, `.cursor/skills`, …), delete it so the agent
+  does not load the same instructions twice.
+- To install the skill without Boost:
+  `npx skills add kirago-tech/laravel-routify --skill laravel-routify-development`.
+
 ## [1.2.1] - 2026-12-01
 
 ### Added
@@ -23,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`routify-development` skill rewritten.** It now teaches the agent to
+- **`laravel-routify-development` skill rewritten.** It now teaches the agent to
   choose a placement (existing stack, in-file middleware, `withoutMiddleware()`
   or a new stack), to probe the target URL before writing, to order stacks
   so none shadows another, and to ask the
@@ -40,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Laravel Boost resources.** `resources/boost/guidelines/core.blade.php`
-  and the `routify-development` skill teach AI coding agents where to put
+  and the `laravel-routify-development` skill teach AI coding agents where to put
   route files and what never to repeat. The skill reads the live
   configuration through `routify:list --json` instead of embedding it.
   See `docs/adr/0017-surface-pour-agents-ia.md`.
@@ -193,9 +212,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Requirements
 
 - PHP `^8.2`
-- Laravel `^11.0 || ^12.0`
+- Laravel `^11.0 || ^12.0 || ^13.0`
 
-[Unreleased]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/kirago-tech/laravel-routify/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.2.0
 [1.1.1]: https://github.com/kirago-tech/laravel-routify/releases/tag/v1.1.1

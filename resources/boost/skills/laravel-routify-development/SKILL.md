@@ -1,12 +1,12 @@
 ---
-name: routify-development
+name: laravel-routify-development
 description: Use when adding, moving or debugging routes in a Laravel application that uses kirago/laravel-routify - new pages, API endpoints, webhooks, portals or sub-domains, admin or back-office areas, catch-all or slug URLs, API versions, scheduled commands or broadcast channels - when a route returns 404, hits the wrong page or has the wrong URL, name or middleware, or when editing config/routify.php.
 license: MIT
 metadata:
   author: Kirago
 ---
 
-# Routify Development
+# Laravel Routify Development
 
 ## Overview
 Routify registers every route file found in a folder named after a **stack**; the stack applies the middleware, URL prefix, name prefix and domain. A stack is a **perimeter**: who may reach the routes (guard, tenancy, session or not) and on which host. Choosing the perimeter is the real decision; the file itself is trivial.

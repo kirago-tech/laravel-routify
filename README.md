@@ -421,7 +421,7 @@ safe to keep enabled across all environments.
 ## AI agents (Laravel Boost)
 
 Routify ships [Laravel Boost](https://github.com/laravel/boost) resources:
-a short guideline and a `routify-development` skill that teach coding agents
+a short guideline and a `laravel-routify-development` skill that teach coding agents
 (Claude Code, Cursor, Copilot, Codex…) to create route files in the right stack
 folder and never to repeat the stack's middleware or prefixes. Install or
 refresh them with:
