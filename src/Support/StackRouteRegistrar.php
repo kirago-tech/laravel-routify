@@ -38,7 +38,13 @@ final class StackRouteRegistrar
             $group = $group->domain($stack->domain);
         }
 
-        $group->group($file);
+        // A stack without any attribute leaves $group as the Router itself,
+        // whose group() takes the attributes first.
+        if ($group instanceof Router) {
+            $group->group([], $file);
+        } else {
+            $group->group($file);
+        }
 
         return true;
     }
