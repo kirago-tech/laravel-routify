@@ -253,6 +253,14 @@ return [
             'name'       => null,
             'domain'     => null,
         ],
+        'ai' => [ // since 1.3, MCP servers of laravel/mcp
+            'enabled'    => class_exists(\Laravel\Mcp\Server\Registrar::class),
+            'pattern'    => 'ai.php',
+            'middleware' => [],
+            'prefix'     => null,
+            'name'       => null,
+            'domain'     => null,
+        ],
     ],
 
     'cache' => [
@@ -298,6 +306,43 @@ Routify::for('admin')->load();
 ```
 
 Each path is scanned independently. If two paths overlap, the same file is registered exactly once.
+
+### MCP servers (`laravel/mcp`)
+
+[`laravel/mcp`](https://github.com/laravel/mcp) loads its MCP servers from a
+single file, `routes/ai.php`. Since 1.3, Routify's `ai` stack loads them from
+every module instead: any file named exactly `ai.php`, or placed under an `ai/`
+folder (`Routes/ai/tools.php`). `airlines.php` is not matched. The stack is
+enabled only when `laravel/mcp` is installed.
+
+```php
+// app/Modules/Billing/Routes/ai.php
+use App\Modules\Billing\Mcp\BillingServer;
+use Laravel\Mcp\Facades\Mcp;
+
+Mcp::web('/mcp/billing', BillingServer::class)   // HTTP server
+    ->middleware(['auth:sanctum', 'throttle:mcp']);
+
+Mcp::local('billing', BillingServer::class);      // php artisan mcp:start billing
+```
+
+- **Keep the stack without middleware, prefix or name.** `laravel/mcp` applies
+  its own middleware; `web` would reject the MCP `POST` with a CSRF 419, and a
+  name prefix would give the same name to the three routes of every server.
+- **Chain authentication on `Mcp::web()`**, as above. It only covers the
+  `POST` route: the `GET` and `DELETE` routes `laravel/mcp` adds just answer 405.
+- **Prefix local handles with the module** (`billing`): handles are global to
+  the application, and a second module declaring the same one replaces the first.
+- **Never list `base_path('routes')` in `paths`**: `laravel/mcp` already loads
+  `routes/ai.php`, so the file would be loaded twice.
+- Every PHP file under an `ai/` folder of a scanned path is loaded, as for any
+  stack: keep non-route code (prompts, services) out of folders named `ai`.
+
+`routify:doctor` checks all of this (`mcp_*` codes below), on every `http`
+stack, not only on `ai`.
+
+> **Upgrading from 1.2 with a published `config/routify.php`?** Your config has
+> no `ai` stack: copy the entry above into `stacks`.
 
 ---
 
@@ -349,12 +394,17 @@ routes made unreachable by an earlier route answering the same method and URI
 (`route_shadowed`: a domain-less route, the same domain, a wildcard domain
 such as `{tenant}.example.com` registered before `admin.example.com`, or a
 parameterised URI such as `/{slug}` or `orders/{order}` registered before
-`/plans` or `orders/create`; `Route::fallback` is ignored), a stale
+`/plans` or `orders/create`; `Route::fallback` is ignored), MCP servers behind
+the `web` middleware (`mcp_route_behind_web`) or named by their stack
+(`mcp_route_named_by_stack`), a `Mcp::local()` handle declared twice
+(`mcp_local_handle_duplicate`), `routes/ai.php` loaded by both Routify and
+`laravel/mcp` (`mcp_routes_file_double_loaded`), `Mcp::` calls without
+`laravel/mcp` installed (`mcp_package_missing`), a stale
 or cold cache (`cache_stale`,
 `cache_cold`) and a cache disabled in production
 (`cache_disabled_in_production`). It exits with `1` on errors — and on
 warnings with `--strict`. Route files are loaded into an isolated router; your
-application routes are never touched.
+application routes and MCP servers are never touched.
 
 ---
 

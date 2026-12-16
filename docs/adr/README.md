@@ -28,6 +28,7 @@ Decisions*](https://cognitect.com/blog/2011/11/15/documenting-architecture-decis
 - [ADR-0004 — Console et channels : bypass de `Route::group()`](0004-bypass-route-group-console-channels.md)
 - [ADR-0013 — Découverte par dossier en coexistence avec les patterns (1.1)](0013-decouverte-par-dossier.md)
 - [ADR-0016 — Un seul parcours du système de fichiers par chemin (1.2)](0016-inventaire-unique-par-chemin.md)
+- [ADR-0018 — Stack `ai` pour les serveurs MCP et contrôles MCP du doctor (1.3)](0018-stack-ai-et-controles-mcp.md)
 
 ### Cache de découverte
 - [ADR-0005 — Cache opt-in via decorator et clé hashée par couple `(basePath, pattern)`](0005-cache-decorator-cle-hashee.md)

@@ -6,6 +6,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`ai` stack for the MCP servers of `laravel/mcp`.** Declare `Mcp::web()` and
+  `Mcp::local()` servers in a module's `Routes/ai.php` or `Routes/ai/*.php`
+  instead of the single `routes/ai.php`. The stack is an `http` stack with no
+  middleware, prefix nor name, matches `ai.php` exactly (not `airlines.php`),
+  and is enabled only when `laravel/mcp` is installed. Local servers are
+  registered in console, so `php artisan mcp:start <handle>` finds them.
+- **`routify:doctor` — MCP checks**, on every `http` stack, when `laravel/mcp`
+  is installed:
+  - `mcp_route_behind_web` (error): an MCP server is loaded by a stack with the
+    `web` middleware, whose CSRF check rejects every MCP request (419);
+  - `mcp_route_named_by_stack` (warning): the three routes of an `Mcp::web()`
+    server get the stack name prefix as their name (reported instead of
+    `duplicate_route_name`);
+  - `mcp_local_handle_duplicate` (error): two files declare the same
+    `Mcp::local()` handle, and only the last one is kept;
+  - `mcp_routes_file_double_loaded` (error): Routify discovers
+    `routes/ai.php`, which `laravel/mcp` already loads;
+  - `mcp_package_missing` (error, replaces `file_load_failed`): a file calls
+    `Mcp::` while `laravel/mcp` is not installed.
+- `composer.json` suggests `laravel/mcp`.
+
+### Changed
+
+- `routify:doctor` no longer reports `file_without_routes` for a file that only
+  declares `Mcp::local()` servers.
+- `routify:doctor` isolates the `laravel/mcp` registrar while it loads route
+  files: the MCP servers of the application are never modified.
+
+### Fixed
+
+- An `http` stack with no middleware, prefix, name nor domain crashed when
+  loading its files (`Router::group()` received the file path as attributes).
+
+### Upgrade notes
+
+- An application that published `config/routify.php` before 1.3 has no `ai`
+  stack: copy the entry from the package config into `stacks`.
+- Do not list `base_path('routes')` in `routify.paths`: `laravel/mcp` already
+  loads `routes/ai.php`.
+
 ## [1.2.2] - 2026-12-07
 
 ### Changed

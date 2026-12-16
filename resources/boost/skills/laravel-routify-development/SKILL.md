@@ -1,6 +1,6 @@
 ---
 name: laravel-routify-development
-description: Use when adding, moving or debugging routes in a Laravel application that uses kirago/laravel-routify - new pages, API endpoints, webhooks, portals or sub-domains, admin or back-office areas, catch-all or slug URLs, API versions, scheduled commands or broadcast channels - when a route returns 404, hits the wrong page or has the wrong URL, name or middleware, or when editing config/routify.php.
+description: Use when adding, moving or debugging routes in a Laravel application that uses kirago/laravel-routify - new pages, API endpoints, webhooks, portals or sub-domains, admin or back-office areas, catch-all or slug URLs, API versions, MCP servers (laravel/mcp), scheduled commands or broadcast channels - when a route returns 404, hits the wrong page or has the wrong URL, name or middleware, or when editing config/routify.php.
 license: MIT
 metadata:
   author: Kirago
@@ -38,6 +38,7 @@ Routify registers every route file found in a folder named after a **stack**; th
 | must drop one stack middleware for a few routes (CSRF for a webhook, a subscription gate on the billing page) | existing stack + `->withoutMiddleware()` in the file |
 | form a new perimeter: another guard, a new host or sub-domain, no session, a stateless API version, many routes sharing the same extra middleware | **new stack**: ask first |
 | are a catch-all (`/{slug}`, `/{any}`) | stack registered **last**, or `Route::fallback`: ask first |
+| are MCP servers (`Mcp::web()`, `Mcp::local()` of `laravel/mcp`) | the `ai` stack: `<Module>/Routes/ai.php` or `Routes/ai/*.php`, auth chained on `Mcp::web()` |
 
 A stack per module is wrong: modules split **files**, stacks split **perimeters**.
 
@@ -79,8 +80,11 @@ Stop and ask, with a recommended answer, before you:
 | `Route::domain()` / `Route::prefix('api')` in a file | belongs to the stack |
 | Hard-coded host in `config/routify.php` | derive it from `APP_URL` |
 | Trusting a callback's query string (payment return, OAuth) | read the state the signed webhook stored |
+| MCP server in a stack with the `web` middleware | the `ai` stack (no middleware): CSRF rejects the MCP `POST` with a 419 |
+| Expecting `->middleware()` on `Mcp::web()` to cover its `GET` and `DELETE` routes | it only covers the `POST` server route; the other two only answer 405 |
+| MCP servers added to `routes/ai.php` for a module | the module's `Routes/ai.php`; never add `routes/` to `paths` (loaded twice) |
 
 ## References
 - `references/stack-design.md`: designing a new stack (attributes, order, host from `APP_URL`, guards, guest pages, the questions to ask).
-- `references/recipes.md`: webhooks, catch-all slugs, API versions, localized URLs, portals on sub-domains, feature-gated routes, conditional loading with `Routify::for()`, package routes, tests.
+- `references/recipes.md`: webhooks, catch-all slugs, API versions, MCP servers in a module, localized URLs, portals on sub-domains, feature-gated routes, conditional loading with `Routify::for()`, package routes, tests.
 - `references/routify-guide.md`: discovery modes, contexts, cache, every `routify:doctor` code, troubleshooting.
