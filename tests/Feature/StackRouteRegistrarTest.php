@@ -27,6 +27,23 @@ it('registers an http file with the stack middleware, prefix, name prefix and do
         ->and($route->middleware())->toContain('api');
 });
 
+it('registers an http file of a stack without any attribute as written', function (): void {
+    $root = routifyTempTree([
+        'Shop/Routes/ai/server.php' => routifyRouteFile("Route::post('/mcp/shop', fn () => 'mcp')->name('mcp.shop');"),
+    ]);
+    $stack = StackConfig::fromArray('ai', ['pattern' => null]);
+    /** @var Router $router */
+    $router = $this->app['router'];
+
+    $touched = StackRouteRegistrar::register($router, $stack, $root.'/Shop/Routes/ai/server.php');
+    $router->getRoutes()->refreshNameLookups();
+
+    $route = $router->getRoutes()->getByName('mcp.shop');
+    expect($touched)->toBeTrue()
+        ->and($route?->uri())->toBe('mcp/shop')
+        ->and($route?->middleware())->toBe([]);
+});
+
 it('requires a cli file without touching the router', function (): void {
     $root = routifyTempTree(['Shop/Routes/console/schedule.php']);
     $stack = StackConfig::fromArray('console', []);

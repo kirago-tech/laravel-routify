@@ -29,11 +29,15 @@
         "symfony/finder": "^7.0 || ^8.0"
     },
     "require-dev": {
+        "laravel/mcp": "^1.2.1",
         "laravel/pint": "^1.18",
         "orchestra/testbench": "^9.0 || ^10.0 || ^11.0",
         "pestphp/pest": "^3.0 || ^4.0",
         "pestphp/pest-plugin-laravel": "^3.0 || ^4.0",
         "phpstan/phpstan": "^1.12"
+    },
+    "suggest": {
+        "laravel/mcp": "Discover MCP servers (ai.php) in every module"
     },
     "autoload": {
         "psr-4": {

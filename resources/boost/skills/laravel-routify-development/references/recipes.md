@@ -77,6 +77,23 @@ Route::middleware(['can:viewAny,'.Invoice::class])->group(function (): void {
 - `Routify::for('api')->in(base_path('packages/billing/routes'))->withPrefix('api/billing')->load()` loads one extra path with overridden attributes.
 - `routify:doctor` and `routify:list` only see enabled stacks and the configured `paths`.
 
+## MCP server in a module (`laravel/mcp`)
+- Declare the server in `<Module>/Routes/ai.php`, or in a file under `<Module>/Routes/ai/`. The `ai` stack loads it; no `routes/ai.php` entry is needed.
+  ```php
+  use App\Modules\Billing\Mcp\BillingServer;
+  use Laravel\Mcp\Facades\Mcp;
+
+  Mcp::web('/mcp/billing', BillingServer::class)
+      ->middleware(['auth:sanctum', 'throttle:mcp']);
+
+  Mcp::local('billing', BillingServer::class);
+  ```
+- Authentication goes on the server itself, chained on `Mcp::web()`. Never put `web` on the stack (CSRF 419); a session-based guard is not what MCP clients use anyway.
+- Prefix the URI and the local handle with the module (`/mcp/billing`, `billing`): handles are global, and two modules using the same one is an error (`mcp_local_handle_duplicate`).
+- Generate the server class with `php artisan make:mcp-server`, then move it into the module.
+- Verify: `php artisan route:list --path=mcp`, `php artisan mcp:start billing`, and `php artisan routify:doctor`.
+- An application that published `config/routify.php` before 1.3 has no `ai` stack: adding it is an "Ask first" decision (copy the entry from the package config).
+
 ## Routes shipped by a local package or module
 - Add the package directory to `routify.paths`. It must be code under version control, never a writable directory (uploads, storage, cache).
 - Symbolic links are followed, so a symlinked package works.

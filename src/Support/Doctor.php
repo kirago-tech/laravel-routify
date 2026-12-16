@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kirago\Routify\Support;
 
+use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository as Config;
@@ -16,20 +17,38 @@ use Illuminate\Support\Facades\Route;
 use Kirago\Routify\Discovery\CachedRouteDiscoverer;
 use Kirago\Routify\Discovery\FilesystemRouteDiscoverer;
 use Kirago\Routify\Exceptions\InvalidConfigurationException;
+use Laravel\Mcp\Facades\Mcp;
+use Laravel\Mcp\Server\Registrar;
 use Throwable;
 
 /**
  * Every check behind `routify:doctor` (ADR-0017). Reads the real filesystem
  * through a fresh, uncached discoverer, and loads http route files into an
- * ISOLATED router: the application router is never modified.
+ * ISOLATED router: the application router is never modified. When
+ * laravel/mcp is installed, its Registrar is isolated the same way
+ * (ADR-0018): the MCP servers of the application are never modified.
  */
 final class Doctor
 {
+    /**
+     * laravel/mcp puts this middleware on the POST route of every
+     * Mcp::web() server, and on no other route.
+     */
+    private const MCP_SERVER_MIDDLEWARE = 'Laravel\Mcp\Server\Middleware\ValidateMcpHeaders';
+
+    private readonly bool $mcpInstalled;
+
+    /**
+     * @param  bool|null  $mcpInstalled  null detects laravel/mcp; tests force it
+     */
     public function __construct(
         private readonly Application $app,
         private readonly Config $config,
         private readonly CacheFactory $cache,
-    ) {}
+        ?bool $mcpInstalled = null,
+    ) {
+        $this->mcpInstalled = $mcpInstalled ?? class_exists(Registrar::class);
+    }
 
     /**
      * @return list<Finding>
@@ -43,8 +62,13 @@ final class Doctor
         $discoverer = new FilesystemRouteDiscoverer;
         $inventory = new StackInventory($discoverer);
 
-        /** @var list<array{stack: StackConfig, file: string, route: IlluminateRoute}> $loaded */
+        /** @var list<array{stack: StackConfig, file: string, route: IlluminateRoute, mcp: bool}> $loaded */
         $loaded = [];
+        /** @var array<string, list<string>> $localHandles Mcp::local() handle => declaring files */
+        $localHandles = [];
+        /** @var list<Finding> $doubleLoaded */
+        $doubleLoaded = [];
+        $mcpRoutesFile = $this->mcpRoutesFile();
 
         foreach ($stacks as $stack) {
             if (! $stack->enabled) {
@@ -64,19 +88,40 @@ final class Doctor
                 continue;
             }
 
+            if ($mcpRoutesFile !== null) {
+                foreach ($files as $file) {
+                    if (realpath($file->path) === $mcpRoutesFile) {
+                        $doubleLoaded[] = new Finding(
+                            Finding::ERROR,
+                            'mcp_routes_file_double_loaded',
+                            sprintf('%s is loaded by stack "%s" and again by laravel/mcp, which always loads routes/ai.php. Remove the routes folder from routify.paths, or move the file into a module.', $file->relative, $stack->name),
+                            stack: $stack->name,
+                            file: $file->relative,
+                        );
+                    }
+                }
+            }
+
             if ($stack->context !== StackConfig::CONTEXT_HTTP) {
                 continue;
             }
 
             foreach ($files as $file) {
-                $finding = $this->inspectHttpFile($stack, $file, $loaded);
+                $finding = $this->inspectHttpFile($stack, $file, $loaded, $localHandles);
                 if ($finding !== null) {
                     $findings[] = $finding;
                 }
             }
         }
 
-        $findings = [...$findings, ...self::duplicateNames($loaded), ...self::shadowedRoutes($loaded)];
+        $findings = [
+            ...$findings,
+            ...self::duplicateNames($loaded),
+            ...self::shadowedRoutes($loaded),
+            ...self::mcpRouteFindings($loaded),
+            ...self::duplicateLocalHandles($localHandles),
+            ...$doubleLoaded,
+        ];
 
         if ($this->config->get('routify.cache.enabled')) {
             $findings = [...$findings, ...$this->checkCache($stacks, $paths, $discoverer)];
@@ -146,23 +191,38 @@ final class Doctor
     /**
      * Load one http file into an isolated router. Route files use the Route
      * facade, so the facade is pointed at the isolated router for the time
-     * of the load and restored afterwards. Loaded routes are appended to
-     * $loaded in registration order.
+     * of the load and restored afterwards. The Mcp facade gets the same
+     * treatment with a fresh Registrar, which then holds exactly the
+     * Mcp::local() servers of this file. Loaded routes are appended to
+     * $loaded in registration order, local handles to $localHandles.
      *
-     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute}>  $loaded
+     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute, mcp: bool}>  $loaded
+     * @param  array<string, list<string>>  $localHandles
      */
-    private function inspectHttpFile(StackConfig $stack, DiscoveredFile $file, array &$loaded): ?Finding
+    private function inspectHttpFile(StackConfig $stack, DiscoveredFile $file, array &$loaded, array &$localHandles): ?Finding
     {
         $router = new Router(
             $this->app->make(Dispatcher::class),
             $this->app instanceof Container ? $this->app : null,
         );
         $original = Route::getFacadeRoot();
+        $registrar = $this->mcpInstalled ? new Registrar : null;
+        $restoreMcp = $registrar !== null ? self::isolateMcp($registrar) : null;
 
         Route::swap($router);
         try {
             StackRouteRegistrar::register($router, $stack, $file->path);
         } catch (Throwable $e) {
+            if (! $this->mcpInstalled && preg_match('/Class "Laravel\\\\Mcp\\\\[^"]*" not found/', $e->getMessage()) === 1) {
+                return new Finding(
+                    Finding::ERROR,
+                    'mcp_package_missing',
+                    sprintf('%s declares MCP servers but laravel/mcp is not installed. Run composer require laravel/mcp, or disable stack "%s".', $file->relative, $stack->name),
+                    stack: $stack->name,
+                    file: $file->relative,
+                );
+            }
+
             return new Finding(
                 Finding::ERROR,
                 'file_load_failed',
@@ -172,9 +232,21 @@ final class Doctor
             );
         } finally {
             Route::swap($original);
+            if ($restoreMcp !== null) {
+                $restoreMcp();
+            }
+        }
+
+        $handles = $registrar !== null ? self::localHandles($registrar) : [];
+        foreach ($handles as $handle) {
+            $localHandles[$handle][] = $file->relative;
         }
 
         $routes = $router->getRoutes()->getRoutes();
+
+        if ($routes === [] && $handles !== []) {
+            return null;
+        }
 
         if ($routes === []) {
             return new Finding(
@@ -186,11 +258,202 @@ final class Doctor
             );
         }
 
+        // Mcp::web() registers POST (the server, with its MCP middleware)
+        // plus GET and DELETE on the same URI: all three are MCP routes.
+        $mcpUris = [];
         foreach ($routes as $route) {
-            $loaded[] = ['stack' => $stack, 'file' => $file->relative, 'route' => $route];
+            if (self::isMcpServerRoute($route)) {
+                $mcpUris[$route->getDomain().'|'.$route->uri()] = true;
+            }
+        }
+
+        foreach ($routes as $route) {
+            $loaded[] = [
+                'stack' => $stack,
+                'file' => $file->relative,
+                'route' => $route,
+                'mcp' => isset($mcpUris[$route->getDomain().'|'.$route->uri()]),
+            ];
         }
 
         return self::repeatedStackAttributes($stack, $file, $routes);
+    }
+
+    /**
+     * The real path of routes/ai.php when laravel/mcp is installed and the
+     * file exists: laravel/mcp loads it on its own.
+     */
+    private function mcpRoutesFile(): ?string
+    {
+        if (! $this->mcpInstalled || ! method_exists($this->app, 'basePath')) {
+            return null;
+        }
+
+        $path = realpath($this->app->basePath('routes/ai.php'));
+
+        return $path === false ? null : $path;
+    }
+
+    /**
+     * Point the Mcp facade and the container binding at $registrar, and
+     * return the closure that restores the application's Registrar. The
+     * facade root is read even when no provider bound a singleton: the
+     * facade then caches the instance the servers were registered on.
+     *
+     * @return Closure(): void
+     */
+    private static function isolateMcp(Registrar $registrar): Closure
+    {
+        $original = Mcp::getFacadeRoot();
+
+        Mcp::swap($registrar);
+
+        return static function () use ($original): void {
+            Mcp::swap($original);
+        };
+    }
+
+    /**
+     * The Mcp::local() handles held by $registrar. servers() is not a
+     * documented contract of laravel/mcp: when it changes, the handle
+     * checks are skipped rather than failing the whole diagnosis.
+     *
+     * @return list<string>
+     */
+    private static function localHandles(Registrar $registrar): array
+    {
+        if (! method_exists($registrar, 'servers')) {
+            return [];
+        }
+
+        try {
+            $servers = $registrar->servers();
+        } catch (Throwable) {
+            return [];
+        }
+
+        $handles = [];
+        foreach ($servers as $key => $server) {
+            if (! $server instanceof IlluminateRoute) {
+                $handles[] = (string) $key;
+            }
+        }
+
+        return $handles;
+    }
+
+    private static function isMcpServerRoute(IlluminateRoute $route): bool
+    {
+        return in_array(self::MCP_SERVER_MIDDLEWARE, (array) ($route->getAction('middleware') ?? []), true);
+    }
+
+    /**
+     * mcp_route_behind_web: the CSRF check of the web group rejects the
+     * MCP POST (419). mcp_route_named_by_stack: a name prefix on the stack
+     * gives the three unnamed routes of a server the prefix as their name.
+     * One finding per file and kind.
+     *
+     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute, mcp: bool}>  $loaded
+     * @return list<Finding>
+     */
+    private static function mcpRouteFindings(array $loaded): array
+    {
+        /** @var array<string, array{stack: StackConfig, file: string, uri: string}> $behindWeb */
+        $behindWeb = [];
+        /** @var array<string, array{stack: StackConfig, file: string, uri: string}> $named */
+        $named = [];
+
+        foreach ($loaded as $entry) {
+            if (! $entry['mcp']) {
+                continue;
+            }
+
+            $stack = $entry['stack'];
+            $key = $stack->name.'|'.$entry['file'];
+            $uri = (string) $entry['route']->getDomain().'/'.ltrim($entry['route']->uri(), '/');
+
+            if (in_array('web', $stack->middleware, true) && self::isMcpServerRoute($entry['route'])) {
+                $behindWeb[$key] ??= ['stack' => $stack, 'file' => $entry['file'], 'uri' => $uri];
+            }
+
+            if (self::namedByStack($entry)) {
+                $named[$key] ??= ['stack' => $stack, 'file' => $entry['file'], 'uri' => $uri];
+            }
+        }
+
+        $findings = [];
+        foreach ($behindWeb as $hit) {
+            $findings[] = new Finding(
+                Finding::ERROR,
+                'mcp_route_behind_web',
+                sprintf(
+                    'MCP server %s in %s is loaded by stack "%s", which applies the web middleware: the CSRF check rejects every MCP request (419). Remove web from the stack, or move the file to the ai stack.',
+                    $hit['uri'],
+                    $hit['file'],
+                    $hit['stack']->name,
+                ),
+                stack: $hit['stack']->name,
+                file: $hit['file'],
+            );
+        }
+
+        foreach ($named as $hit) {
+            $findings[] = new Finding(
+                Finding::WARNING,
+                'mcp_route_named_by_stack',
+                sprintf(
+                    'The routes of MCP server %s in %s are all named "%s" by stack "%s". Set name => null on the stack.',
+                    $hit['uri'],
+                    $hit['file'],
+                    (string) $hit['stack']->namePrefix,
+                    $hit['stack']->name,
+                ),
+                stack: $hit['stack']->name,
+                file: $hit['file'],
+            );
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @param  array{stack: StackConfig, file: string, route: IlluminateRoute, mcp: bool}  $entry
+     */
+    private static function namedByStack(array $entry): bool
+    {
+        return $entry['mcp']
+            && $entry['stack']->namePrefix !== null
+            && $entry['route']->getName() === $entry['stack']->namePrefix;
+    }
+
+    /**
+     * laravel/mcp keeps one server per Mcp::local() handle: the file loaded
+     * last silently replaces the others.
+     *
+     * @param  array<string, list<string>>  $localHandles
+     * @return list<Finding>
+     */
+    private static function duplicateLocalHandles(array $localHandles): array
+    {
+        ksort($localHandles);
+        $findings = [];
+
+        foreach ($localHandles as $handle => $files) {
+            $files = array_values(array_unique($files));
+            if (count($files) < 2) {
+                continue;
+            }
+
+            sort($files);
+            $findings[] = new Finding(
+                Finding::ERROR,
+                'mcp_local_handle_duplicate',
+                sprintf('MCP local server "%s" is declared %d times; mcp:start %s only starts the last one. Rename one of the handles.', $handle, count($files), $handle),
+                files: $files,
+            );
+        }
+
+        return $findings;
     }
 
     /**
@@ -255,7 +518,7 @@ final class Doctor
     }
 
     /**
-     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute}>  $loaded
+     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute, mcp: bool}>  $loaded
      * @return list<Finding>
      */
     private static function duplicateNames(array $loaded): array
@@ -266,8 +529,9 @@ final class Doctor
             $name = $entry['route']->getName();
             // An unnamed route inside a name-prefixed group gets the prefix
             // alone as its name ("tenant.", "api.orders."): it declares no
-            // name of its own, so it cannot collide with anything.
-            if ($name !== null && ! str_ends_with($name, '.')) {
+            // name of its own, so it cannot collide with anything. MCP
+            // routes named that way are reported by mcp_route_named_by_stack.
+            if ($name !== null && ! str_ends_with($name, '.') && ! self::namedByStack($entry)) {
                 $owners[$name][] = $entry['file'];
             }
         }
@@ -297,7 +561,7 @@ final class Doctor
      * captures admin.app.test). The reverse order is fine: a more specific
      * route registered first only claims its own host.
      *
-     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute}>  $loaded
+     * @param  list<array{stack: StackConfig, file: string, route: IlluminateRoute, mcp: bool}>  $loaded
      * @return list<Finding>
      */
     private static function shadowedRoutes(array $loaded): array
