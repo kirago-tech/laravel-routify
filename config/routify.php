@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Laravel\Mcp\Server\Registrar;
 
 return [
 
@@ -91,6 +92,17 @@ return [
     | The `console` and `channels` stacks default to context "cli" and
     | "broadcast" respectively — you do not need to set context for them.
     |
+    | The `ai` stack (since 1.3) loads the MCP servers of laravel/mcp
+    | (Mcp::web() / Mcp::local()) from every module, like routes/ai.php.
+    | It is only enabled when laravel/mcp is installed. Keep its
+    | middleware, prefix and name empty: laravel/mcp applies its own
+    | middleware, `web` would reject the MCP POST with a CSRF 419, and a
+    | name prefix would give the same name to the three routes of every
+    | server. Chain authentication in the file instead:
+    | Mcp::web('/mcp/billing', BillingServer::class)->middleware('auth:sanctum').
+    | Never list base_path('routes') in `paths`: laravel/mcp already loads
+    | routes/ai.php and the file would be loaded twice.
+    |
     | Declare your own stacks freely (e.g. an "admin" stack with the
     | ['web', 'auth', 'admin'] middleware). Routify::for('admin')->load()
     | loads them on demand. A custom stack without `pattern` works fine
@@ -129,6 +141,15 @@ return [
         'channels' => [
             'enabled' => true,
             'pattern' => 'channels*.php',
+            'middleware' => [],
+            'prefix' => null,
+            'name' => null,
+            'domain' => null,
+        ],
+
+        'ai' => [
+            'enabled' => class_exists(Registrar::class),
+            'pattern' => 'ai.php',
             'middleware' => [],
             'prefix' => null,
             'name' => null,

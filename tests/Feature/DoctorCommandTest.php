@@ -5,9 +5,10 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Artisan;
 
 beforeEach(function (): void {
-    // The 1.1 fixtures have no channels file: disable that stack so the
-    // fixture configuration is fully healthy.
+    // The fixtures have no channels nor ai file: disable those stacks so
+    // the fixture configuration is fully healthy.
     config()->set('routify.stacks.channels.enabled', false);
+    config()->set('routify.stacks.ai.enabled', false);
 });
 
 it('says the configuration is healthy and exits 0', function (): void {

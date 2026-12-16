@@ -20,7 +20,7 @@ it('outputs schema 1 with paths and every stack configuration', function (): voi
 
     expect($json['schema'])->toBe(1)
         ->and($json['paths'])->toBe([str_replace('\\', '/', dirname(__DIR__).'/fixtures/modules')])
-        ->and(array_column($json['stacks'], 'name'))->toBe(['web', 'api', 'console', 'channels']);
+        ->and(array_column($json['stacks'], 'name'))->toBe(['web', 'api', 'console', 'channels', 'ai']);
 
     $api = $json['stacks'][1];
     expect($api)->toMatchArray([
