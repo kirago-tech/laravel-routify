@@ -16,10 +16,10 @@ chaque fichier HTTP dans un routeur isolé via `StackRouteRegistrar`, extrait du
 Orchestra Testbench, Pint, PHPStan niveau 8.
 
 **Références :**
-[spécification](2026-12-01-routify-1-2-prete-pour-les-agents-conception.md),
-[ADR-0015](../../adr/0015-cache-valide-par-signature-arborescence.md),
-[ADR-0016](../../adr/0016-inventaire-unique-par-chemin.md),
-[ADR-0017](../../adr/0017-surface-pour-agents-ia.md).
+[spécification](2026-12-01-agent-ready-design.md),
+[ADR-0015](../adr/0015-cache-valide-par-signature-arborescence.md),
+[ADR-0016](../adr/0016-inventaire-unique-par-chemin.md),
+[ADR-0017](../adr/0017-surface-pour-agents-ia.md).
 
 **Règles de travail :**
 - Branche `feature/1.2-agent-ready` (déjà créée). Un commit par tâche.

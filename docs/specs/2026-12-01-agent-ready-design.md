@@ -3,9 +3,9 @@
 **Date** : 2026-12-01
 **Branche** : `feature/1.2-agent-ready`
 **Version cible** : 1.2.0 (mineure, rétrocompatible)
-**ADR associés** : [0015](../../adr/0015-cache-valide-par-signature-arborescence.md),
-[0016](../../adr/0016-inventaire-unique-par-chemin.md),
-[0017](../../adr/0017-surface-pour-agents-ia.md)
+**ADR associés** : [0015](../adr/0015-cache-valide-par-signature-arborescence.md),
+[0016](../adr/0016-inventaire-unique-par-chemin.md),
+[0017](../adr/0017-surface-pour-agents-ia.md)
 
 ## 1. Pourquoi
 
